@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Habit Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    :root {
+      --primary: #4CAF50;
+      --primary-dark: #388E3C;
+      --accent: #2196F3;
+      --warn: #f44336;
+      --skip: #ff9800;
+      --bg: #f0f2f5;
+      --card-bg: #fff;
+      --text: #333;
+      --text-light: #777;
+      --radius: 16px;
+      --shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      margin: 0; background: var(--bg); color: var(--text);
+    }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 20px;
+      text-align: center;
+      font-size: 1.5em;
+      font-weight: 600;
+      border-bottom-left-radius: var(--radius);
+      border-bottom-right-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    main { padding: 20px; max-width: 600px; margin: auto; }
+
+    #addForm {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    #habitName, #habitTarget {
+      flex: 1; padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: var(--radius);
+      font-size: 1em;
+    }
+    #addBtn {
+      padding: 12px 16px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 1em;
+      transition: background 0.2s;
+    }
+    #addBtn:hover { background: var(--primary-dark); }
+
+    #overall {
+      background: var(--card-bg);
+      padding: 15px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .habit {
+      background: var(--card-bg);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .habit:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+    }
+    .habit h3 {
+      margin: 0 0 12px;
+      font-size: 1.2em;
+      cursor: pointer;
+    }
+
+    .button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 0.9em;
+      margin: 4px 6px 4px 0;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .button:hover { transform: scale(1.05); }
+    .button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .button.primary { background: var(--primary); color: white; }
+    .button.accent { background: var(--accent); color: white; }
+    .button.warn { background: var(--warn); color: white; }
+    .button.skip { background: var(--skip); color: white; }
+
+    .progress {
+      background: #eee;
+      border-radius: 10px;
+      overflow: hidden;
+      height: 14px;
+      margin: 12px 0 8px;
+    }
+    .progress-bar {
+      background: var(--primary);
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    .stats {
+      font-size: 0.85em;
+      color: var(--text-light);
+    }
+
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .day {
+      padding: 8px 0;
+      border-radius: 8px;
+      font-size: 0.8em;
+      text-align: center;
+      background: #ddd;
+      color: #555;
+    }
+    .done { background: var(--primary); color: white; }
+    .missed { background: var(--warn); color: white; }
+    .skipped { background: var(--skip); color: white; }
+    .future { background: #ccc; color: #666; }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>🌱 Habit Tracker</header>
+  <main>
+    <form id="addForm" onsubmit="addHabit(event)">
+      <input type="text" id="habitName" placeholder="New Habit..." required>
+      <input type="number" id="habitTarget" min="1" value="7" title="Times per week">
+      <button id="addBtn">＋</button>
+    </form>
+    <div id="overall">Overall: 0%</div>
+    <div id="habitList"></div>
+  </main>
+
+  <script>
+    const habitList = document.getElementById("habitList");
+    const overallBox = document.getElementById("overall");
+    let habits = JSON.parse(localStorage.getItem("habits_v4")) || [];
+
+    function saveHabits() { localStorage.setItem("habits_v4", JSON.stringify(habits)); }
+
+    function renderHabits() {
+      habitList.innerHTML = "";
+      let totalPercent = 0;
+      habits.forEach((habit, i) => {
+        updateStats(habit);
+        totalPercent += habit.stats.percent;
+
+        const div = document.createElement("div");
+        div.className = "habit";
+
+        const today = new Date().toDateString();
+        const doneToday = habit.logs.includes(today);
+        const skippedToday = habit.skips.includes(today);
+
+        div.innerHTML = `
+          <h3 onclick="toggleCalendar(${i})">${habit.name} <span style="font-size:0.8em;color:#666">(Target: ${habit.target}/week)</span></h3>
+          <button class="button primary" onclick="event.stopPropagation(); logHabit(${i})" ${doneToday ? "disabled" : ""}>
+            ${doneToday ? "✔ Done Today" : "Mark Done"}
+          </button>
+          <button class="button skip" onclick="event.stopPropagation(); skipHabit(${i})" ${doneToday || skippedToday ? "disabled" : ""}>
+            ${skippedToday ? "⏭ Skipped" : "Skip Today"}
+          </button>
+          <button class="button accent" onclick="event.stopPropagation(); editHabit(${i})">✏ Edit</button>
+          <button class="button warn" onclick="event.stopPropagation(); deleteHabit(${i})">🗑 Delete</button>
+          <div class="progress"><div class="progress-bar" style="width:${habit.stats.percent}%"></div></div>
+          <div class="stats">
+            ✅ Success: ${habit.stats.percent}% |
+            🔄 Streak: ${habit.stats.streak} |
+            🏆 Longest: ${habit.stats.longest}
+          </div>
+          <div id="calendar-${i}" class="calendar hidden">${renderCalendar(habit)}</div>
+        `;
+        habitList.appendChild(div);
+      });
+      overallBox.innerText = habits.length ? `Overall: ${Math.round(totalPercent/habits.length)}%` : "Overall: 0%";
+    }
+
+    function toggleCalendar(i) {
+      const cal = document.getElementById(`calendar-${i}`);
+      cal.classList.toggle("hidden");
+    }
+
+    function addHabit(e) {
+      e.preventDefault();
+      const name = document.getElementById("habitName").value.trim();
+      const target = parseInt(document.getElementById("habitTarget").value) || 7;
+      if (!name) return;
+      habits.push({ name, target, logs: [], skips: [], start: new Date().toDateString(), stats: { streak: 0, longest: 0, percent: 0 } });
+      saveHabits();
+      renderHabits();
+      e.target.reset();
+    }
+
+    function logHabit(i) {
+      const today = new Date().toDateString();
+      if (!habits[i].logs.includes(today)) habits[i].logs.push(today);
+      updateStats(habits[i]); saveHabits(); renderHabits();
+    }
+
+    function skipHabit(i) {
+      const today = new Date().toDateString();
+      if (!habits[i].skips.includes(today)) habits[i].skips.push(today);
+      updateStats(habits[i]); saveHabits(); renderHabits();
+    }
+
+    function editHabit(i) {
+      const newName = prompt("Edit habit name:", habits[i].name);
+      if (newName !== null && newName.trim() !== "") habits[i].name = newName.trim();
+      const newTarget = prompt("Edit weekly target:", habits[i].target);
+      if (newTarget !== null && !isNaN(parseInt(newTarget))) habits[i].target = parseInt(newTarget);
+      saveHabits(); renderHabits();
+    }
+
+    function deleteHabit(i) {
+      if (confirm("Delete this habit?")) {
+        habits.splice(i,1);
+        saveHabits(); renderHabits();
+      }
+    }
+
+    function updateStats(habit) {
+      const logs = habit.logs.map(d => new Date(d)).sort((a,b)=>a-b);
+      let streak = 0, longest = 0, current = 0;
+
+      for (let i=1; i<logs.length; i++) {
+        const diff = (logs[i] - logs[i-1])/(1000*60*60*24);
+        if (diff === 1) { current++; if (current>longest) longest=current; }
+        else { current=1; if (current>longest) longest=current; }
+      }
+      streak = current || (logs.length?1:0);
+
+      const start = new Date(habit.start);
+      const today = new Date();
+      const weeks = Math.max(1, Math.ceil((today - start)/(1000*60*60*24*7)));
+      const needed = habit.target * weeks;
+      const done = habit.logs.length;
+      const percent = Math.min(100, Math.round((done/needed)*100));
+
+      habit.stats = { streak, longest, percent };
+    }
+
+    function renderCalendar(habit) {
+      const today = new Date();
+      const year = today.getFullYear();
+      const month = today.getMonth();
+      const daysInMonth = new Date(year, month+1, 0).getDate();
+
+      let html = "";
+      for (let d=1; d<=daysInMonth; d++) {
+        const dateStr = new Date(year, month, d).toDateString();
+        const startDate = new Date(habit.start);
+
+        let cls = "future";
+        if (new Date(year, month, d) < startDate) cls = "future";
+        else if (habit.logs.includes(dateStr)) cls = "done";
+        else if (habit.skips.includes(dateStr)) cls = "skipped";
+        else if (new Date(year, month, d) <= today) cls = "missed";
+
+        html += `<div class="day ${cls}">${d}</div>`;
+      }
+      return html;
+    }
+
+    habits.forEach(updateStats);
+    renderHabits();
+  </script>
+</body>
+</html>
